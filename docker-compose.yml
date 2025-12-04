@@ -102,11 +102,15 @@ services:
   createbuckets:
     image: minio/mc
     depends_on:
-      - minio
+      minio:
+        condition: service_healthy
     entrypoint: >
       /bin/sh -c "
-      sleep 10;
-      mc alias set minio http://minio:9000 ${MINIO_ROOT_USER} ${MINIO_ROOT_PASSWORD};
+      set -e;
+      until mc alias set minio http://minio:9000 ${MINIO_ROOT_USER} ${MINIO_ROOT_PASSWORD}; do
+        echo Waiting for MinIO...;
+        sleep 2;
+      done;
       mc mb --ignore-existing minio/typebot;
       mc mb --ignore-existing minio/typebot/public;
       mc anonymous set public minio/typebot/public;
@@ -123,6 +127,8 @@ services:
     image: baptistearno/typebot-builder:3.4.2
     ports:
       - "8080:3000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       DATABASE_URL: postgresql://postgres:typebot@typebot-db:5432/typebot
       NEXTAUTH_URL: ${NEXTAUTH_URL}
@@ -131,6 +137,12 @@ services:
       ADMIN_EMAIL: ${ADMIN_EMAIL}
       EMAIL_SERVER: smtp://${SMTP_USER}:${SMTP_PASS}@${SMTP_HOST}:${SMTP_PORT}
       EMAIL_FROM: ${EMAIL_FROM}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
 
   # -----------------------------------------------------
   # TYPEBOT VIEWER
@@ -140,12 +152,20 @@ services:
     image: baptistearno/typebot-viewer:3.4.2
     ports:
       - "8081:3000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     environment:
       DATABASE_URL: postgresql://postgres:typebot@typebot-db:5432/typebot
       NEXT_PUBLIC_VIEWER_URL: ${NEXT_PUBLIC_VIEWER_URL}
       ENCRYPTION_SECRET: ${ENCRYPTION_SECRET}
       NEXTAUTH_URL: ${NEXTAUTH_URL}
       ADMIN_EMAIL: ${ADMIN_EMAIL}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
 
 # ---------------------------------------------------------
 # REDES E VOLUMES
